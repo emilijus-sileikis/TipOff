@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -84,9 +85,11 @@ export default function GamesScreen() {
       <View style={styles.header}>
         <View>
           <View style={styles.brandRow}>
-            <View style={styles.brandIcon}>
-              <Ionicons name="basketball" size={18} color="#090C11" />
-            </View>
+            <Image
+              source={require('../../../assets/icon.png')}
+              style={styles.brandLogo}
+              resizeMode="cover"
+            />
             <Text style={styles.brandTitle}>TipOff</Text>
             {cachedSchedule.usingDemoData && (
               <View style={styles.modePill}>
@@ -316,13 +319,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  brandIcon: {
-    width: 28,
-    height: 28,
+  brandLogo: {
+    width: 30,
+    height: 30,
     borderRadius: 8,
-    backgroundColor: COLORS.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   brandTitle: {
     fontSize: 22,

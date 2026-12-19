@@ -37,12 +37,14 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/android-icon-monochrome.png",
           "color": "#F97316",
           "defaultChannel": "game-day-alerts",
           "enableRemoteNotifications": false
         }
       ],
-      "expo-font"
+      "expo-font",
+      "./plugins/withWorkManagerProguard"
     ],
     "extra": {
       "router": {
