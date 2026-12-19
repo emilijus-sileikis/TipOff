@@ -411,6 +411,52 @@ export default function SettingsScreen() {
 
           <View style={styles.divider} />
 
+          <View style={styles.settingRow}>
+            <View style={styles.settingInfo}>
+              <Text style={styles.settingTitle}>BCL Official Feed</Text>
+              <Text style={styles.settingDesc}>
+                Basketball Champions League (championsleague.basketball)
+              </Text>
+            </View>
+            <Switch
+              value={dataSourceSettings.enableBclFeed}
+              onValueChange={(val) =>
+                void updateDataSourceSettings({ enableBclFeed: val })
+              }
+              trackColor={{ false: COLORS.border, true: COLORS.accentBorder }}
+              thumbColor={
+                dataSourceSettings.enableBclFeed
+                  ? COLORS.accent
+                  : COLORS.textMuted
+              }
+            />
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.settingRow}>
+            <View style={styles.settingInfo}>
+              <Text style={styles.settingTitle}>FIBA National Teams Feed</Text>
+              <Text style={styles.settingDesc}>
+                FIBA World Cup Qualifiers & international windows (fiba.basketball)
+              </Text>
+            </View>
+            <Switch
+              value={dataSourceSettings.enableFibaFeed}
+              onValueChange={(val) =>
+                void updateDataSourceSettings({ enableFibaFeed: val })
+              }
+              trackColor={{ false: COLORS.border, true: COLORS.accentBorder }}
+              thumbColor={
+                dataSourceSettings.enableFibaFeed
+                  ? COLORS.accent
+                  : COLORS.textMuted
+              }
+            />
+          </View>
+
+          <View style={styles.divider} />
+
           {/* Background sync info & Sync Now button */}
           <View style={styles.bgRow}>
             <View style={styles.settingInfo}>
@@ -463,60 +509,66 @@ export default function SettingsScreen() {
           )}
         </View>
 
-        {/* ── 3. PUBLIC & CUSTOM .ICS CALENDAR FEEDS ── */}
+        {/* ── 3. CUSTOM .ICS CALENDAR FEEDS ── */}
         <View style={styles.feedsHeaderRow}>
-          <Text style={styles.groupLabel}>CALENDAR FEEDS (.ICS / WEBCAL)</Text>
-          <Pressable onPress={() => void resetBuiltInFeeds()}>
-            <Text style={styles.resetLink}>Restore defaults</Text>
-          </Pressable>
+          <Text style={styles.groupLabel}>CUSTOM CALENDAR FEEDS (.ICS / WEBCAL)</Text>
+          {feeds.length > 0 && (
+            <Pressable onPress={() => void resetBuiltInFeeds()}>
+              <Text style={styles.resetLink}>Reset</Text>
+            </Pressable>
+          )}
         </View>
 
         <View style={styles.card}>
           <Text style={styles.feedsIntro}>
-            Supports http://, https://, and webcal:// calendar URLs (e.g.
-            Calovo, Sync2Cal, or official club calendars). Edit any feed URL
-            anytime if a provider updates its link.
+            All 5 core competitions sync automatically above. Add any optional
+            http://, https://, or webcal:// .ics feed (such as Calovo, Sync2Cal,
+            or FIBA friendlies calendars) to track extra schedules.
           </Text>
 
-          {feeds.map((feed, idx) => (
-            <View key={feed.id}>
-              {idx > 0 && <View style={styles.divider} />}
-              <View style={styles.feedItem}>
-                <View style={styles.feedTopRow}>
-                  <View style={styles.feedTitleWrap}>
-                    <CompetitionBadge competition={feed.competition} compact />
-                    <Text style={styles.feedName} numberOfLines={1}>
-                      {feed.name}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={feed.enabled}
-                    onValueChange={(val) =>
-                      void updateFeed(feed.id, { enabled: val })
-                    }
-                    trackColor={{ false: COLORS.border, true: COLORS.accentBorder }}
-                    thumbColor={feed.enabled ? COLORS.accent : COLORS.textMuted}
-                  />
-                </View>
-
-                <Text style={styles.feedUrl} numberOfLines={1}>
-                  {feed.url}
-                </Text>
-
-                <View style={styles.feedActionsRow}>
-                  <Pressable
-                    style={styles.feedActionBtn}
-                    onPress={() => openEditFeedModal(feed)}
-                  >
-                    <Ionicons
-                      name="create-outline"
-                      size={14}
-                      color={COLORS.textSecondary}
+          {feeds.length === 0 ? (
+            <Text style={styles.emptyFeedsText}>
+              No custom .ics URLs added yet.
+            </Text>
+          ) : (
+            feeds.map((feed, idx) => (
+              <View key={feed.id}>
+                {idx > 0 && <View style={styles.divider} />}
+                <View style={styles.feedItem}>
+                  <View style={styles.feedTopRow}>
+                    <View style={styles.feedTitleWrap}>
+                      <CompetitionBadge competition={feed.competition} compact />
+                      <Text style={styles.feedName} numberOfLines={1}>
+                        {feed.name}
+                      </Text>
+                    </View>
+                    <Switch
+                      value={feed.enabled}
+                      onValueChange={(val) =>
+                        void updateFeed(feed.id, { enabled: val })
+                      }
+                      trackColor={{ false: COLORS.border, true: COLORS.accentBorder }}
+                      thumbColor={feed.enabled ? COLORS.accent : COLORS.textMuted}
                     />
-                    <Text style={styles.feedActionText}>Edit URL</Text>
-                  </Pressable>
+                  </View>
 
-                  {!feed.isBuiltIn && (
+                  <Text style={styles.feedUrl} numberOfLines={1}>
+                    {feed.url}
+                  </Text>
+
+                  <View style={styles.feedActionsRow}>
+                    <Pressable
+                      style={styles.feedActionBtn}
+                      onPress={() => openEditFeedModal(feed)}
+                    >
+                      <Ionicons
+                        name="create-outline"
+                        size={14}
+                        color={COLORS.textSecondary}
+                      />
+                      <Text style={styles.feedActionText}>Edit URL</Text>
+                    </Pressable>
+
                     <Pressable
                       style={styles.feedActionBtn}
                       onPress={() => confirmDeleteFeed(feed)}
@@ -530,11 +582,11 @@ export default function SettingsScreen() {
                         Delete
                       </Text>
                     </Pressable>
-                  )}
+                  </View>
                 </View>
               </View>
-            </View>
-          ))}
+            ))
+          )}
 
           <View style={styles.divider} />
 
@@ -885,6 +937,11 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: COLORS.textSecondary,
     marginBottom: SPACING.md,
+  },
+  emptyFeedsText: {
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginBottom: 4,
   },
   feedItem: {
     gap: 6,

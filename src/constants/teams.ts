@@ -466,38 +466,11 @@ export const DEFAULT_SELECTED_TEAM_IDS: string[] = [
 ];
 
 /**
- * Pre-configured public .ics calendar feeds.
- * Users can edit, toggle, remove, or add any custom http://, https://, or webcal:// feed in Settings.
+ * Custom .ics / webcal:// calendar feeds start empty because all five competitions
+ * (LKL, EuroLeague, EuroCup, BCL, and FIBA National Teams) now have live built-in keyless parsers.
+ * Users can add any custom http://, https://, or webcal:// feed in Settings (e.g. Calovo or Sync2Cal).
  */
-export const DEFAULT_ICS_FEEDS: FeedConfig[] = [
-  {
-    id: 'ics-euroleague-public',
-    name: 'EuroLeague Public Calendar (.ics)',
-    url: 'https://calovo.de/cal/euroleague.ics',
-    competition: 'EUROLEAGUE',
-    enabled: true,
-    isBuiltIn: true,
-    notes: 'Fallback/companion .ics feed alongside built-in EuroLeague keyless JSON feed. Replace with your Calovo or Sync2Cal .ics link if needed.',
-  },
-  {
-    id: 'ics-bcl-public',
-    name: 'Basketball Champions League (.ics)',
-    url: 'https://calovo.de/cal/fiba-champions-league.ics',
-    competition: 'BCL',
-    enabled: true,
-    isBuiltIn: true,
-    notes: 'Public BCL calendar feed. Paste a personal Calovo/club webcal:// or https:// .ics URL here if the public slug changes.',
-  },
-  {
-    id: 'ics-fiba-public',
-    name: 'FIBA National Teams / EuroBasket (.ics)',
-    url: 'https://calovo.de/cal/fiba-fixtures.ics',
-    competition: 'FIBA',
-    enabled: true,
-    isBuiltIn: true,
-    notes: 'Covers EuroBasket, FIBA World Cup Qualifiers, and international windows.',
-  },
-];
+export const DEFAULT_ICS_FEEDS: FeedConfig[] = [];
 
 export const COMPETITION_FILTER_ORDER: CompetitionId[] = [
   'LKL',

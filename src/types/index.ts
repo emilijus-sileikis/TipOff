@@ -26,7 +26,7 @@ export interface GameFixture {
   venue?: string;
   round?: string;
   broadcast?: string;
-  source: 'lkl' | 'euroleague-feed' | 'eurocup-feed' | 'ics' | 'demo';
+  source: 'lkl' | 'euroleague-feed' | 'eurocup-feed' | 'bcl-official' | 'fiba-official' | 'ics' | 'demo';
   sourceName: string;
   matchedTeamIds: string[];
   matchedKeywords: string[];
@@ -57,6 +57,8 @@ export interface DataSourceSettings {
   enableLklScraper: boolean;
   enableEuroLeagueFeed: boolean;
   enableEuroCupFeed: boolean;
+  enableBclFeed: boolean;
+  enableFibaFeed: boolean;
 }
 
 export interface FeedFetchStatus {

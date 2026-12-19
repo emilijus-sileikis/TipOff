@@ -31,6 +31,8 @@ export const DEFAULT_DATA_SOURCE_SETTINGS: DataSourceSettings = {
   enableLklScraper: true,
   enableEuroLeagueFeed: true,
   enableEuroCupFeed: true,
+  enableBclFeed: true,
+  enableFibaFeed: true,
 };
 
 export const DEFAULT_CACHED_SCHEDULE: CachedSchedule = {
@@ -72,9 +74,23 @@ export async function saveCustomKeywords(keywords: string[]): Promise<void> {
   await writeJson(STORAGE_KEYS.CUSTOM_KEYWORDS, keywords);
 }
 
+const LEGACY_BROKEN_CALOVO_URLS = new Set([
+  'https://calovo.de/cal/euroleague.ics',
+  'https://calovo.de/cal/fiba-champions-league.ics',
+  'https://calovo.de/cal/fiba-fixtures.ics',
+]);
+
 export async function loadFeeds(): Promise<FeedConfig[]> {
   const feeds = await readJson<FeedConfig[] | null>(STORAGE_KEYS.FEEDS, null);
-  return Array.isArray(feeds) && feeds.length > 0 ? feeds : DEFAULT_ICS_FEEDS;
+  if (!Array.isArray(feeds)) return DEFAULT_ICS_FEEDS;
+  // Clean out legacy placeholder Calovo slugs that return 404 while preserving any user-edited/custom feeds
+  const cleaned = feeds.filter(
+    (f) => !(f.isBuiltIn && LEGACY_BROKEN_CALOVO_URLS.has(f.url.trim()))
+  );
+  if (cleaned.length !== feeds.length) {
+    await saveFeeds(cleaned);
+  }
+  return cleaned;
 }
 
 export async function saveFeeds(feeds: FeedConfig[]): Promise<void> {

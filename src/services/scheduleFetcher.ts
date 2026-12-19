@@ -10,6 +10,7 @@ import { getLocalDateKey, isWithinUpcomingWindow } from '../utils/dateUtils';
 import { applyTeamMatching, normalizeMatchText } from '../utils/teamMatcher';
 import { buildDemoSchedule } from './demoSchedule';
 import { fetchEuroleagueCompetitionSchedule } from './euroleagueParser';
+import { fetchBclSchedule, fetchFibaNationalTeamsSchedule } from './fibaParser';
 import { fetchAndParseIcsFeed } from './icsParser';
 import { fetchLklSchedule } from './lklParser';
 import { saveCachedSchedule } from './storage';
@@ -31,6 +32,8 @@ function deduplicateFixtures(fixtures: GameFixture[]): GameFixture[] {
   const sourcePriority: Record<GameFixture['source'], number> = {
     'euroleague-feed': 4,
     'eurocup-feed': 4,
+    'bcl-official': 4,
+    'fiba-official': 4,
     lkl: 3,
     ics: 2,
     demo: 1,
@@ -133,6 +136,22 @@ export async function syncSchedules(params: FetchScheduleParams): Promise<Cached
       sourceId: 'eurocup-json',
       sourceName: 'EuroCup Public Feed',
       run: () => fetchEuroleagueCompetitionSchedule('EUROCUP'),
+    });
+  }
+
+  if (dataSourceSettings.enableBclFeed) {
+    tasks.push({
+      sourceId: 'bcl-official',
+      sourceName: 'BCL (championsleague.basketball)',
+      run: () => fetchBclSchedule(),
+    });
+  }
+
+  if (dataSourceSettings.enableFibaFeed) {
+    tasks.push({
+      sourceId: 'fiba-official',
+      sourceName: 'FIBA National Teams (fiba.basketball)',
+      run: () => fetchFibaNationalTeamsSchedule(),
     });
   }
 
