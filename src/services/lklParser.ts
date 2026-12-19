@@ -47,7 +47,6 @@ interface KnownLklTeam {
 const KNOWN_LKL_TEAMS: KnownLklTeam[] = [
   { abbr: 'ŽAL', fullName: 'Žalgiris Kaunas', tokens: ['zalgiris', 'zal'] },
   { abbr: 'RYT', fullName: 'Rytas Vilnius', tokens: ['rytas', 'ryt'] },
-  { abbr: 'WOL', fullName: 'Wolves Twinsbet Vilnius', tokens: ['wolves', 'wol'] },
   { abbr: 'LIE', fullName: '7bet-Lietkabelis Panevėžys', tokens: ['lietkabelis', 'lie', 'lkb'] },
   { abbr: 'NEP', fullName: 'Neptūnas Klaipėda', tokens: ['neptunas', 'nep'] },
   { abbr: 'JUV', fullName: 'Uniclub Bet-Juventus Utena', tokens: ['juventus', 'juv'] },

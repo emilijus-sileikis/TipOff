@@ -7,7 +7,11 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { DEFAULT_ICS_FEEDS, MAX_SELECTED_TEAMS } from '../constants/teams';
+import {
+  DEFAULT_ICS_FEEDS,
+  getTeamById,
+  MAX_SELECTED_TEAMS,
+} from '../constants/teams';
 import {
   getBackgroundSyncStatusLabel,
   registerDailyBackgroundSync,
@@ -18,7 +22,6 @@ import {
   getNotificationPermissionStatus,
   getScheduledNotificationCount,
   rescheduleGameNotifications,
-  scheduleTestNotification5s,
   setupAndroidNotificationChannels,
 } from '../services/notifications';
 import { syncSchedules } from '../services/scheduleFetcher';
@@ -32,18 +35,31 @@ import {
   saveFeeds,
   saveNotificationSettings,
   saveSelectedTeamIds,
+  saveTeamCompetitions,
 } from '../services/storage';
 import {
   CachedSchedule,
+  CompetitionId,
   DataSourceSettings,
   FeedConfig,
   NotificationSettings,
+  TeamCompetitionPrefs,
 } from '../types';
+import { getEnabledCompetitionsForTeam } from '../utils/teamMatcher';
+
+/** Minimum interval between manual pull-to-refresh calls on the Games tab (5 minutes) */
+export const PULL_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
+
+export interface RefreshResult {
+  skipped: boolean;
+  retryInSeconds?: number;
+}
 
 interface AppContextValue {
   hydrated: boolean;
   syncing: boolean;
   selectedTeamIds: string[];
+  teamCompetitions: TeamCompetitionPrefs;
   customKeywords: string[];
   feeds: FeedConfig[];
   notificationSettings: NotificationSettings;
@@ -53,8 +69,12 @@ interface AppContextValue {
   notificationPermissionGranted: boolean;
   backgroundSyncLabel: string;
 
-  refreshSchedule: () => Promise<void>;
+  refreshSchedule: (options?: { force?: boolean }) => Promise<RefreshResult>;
   toggleTeam: (teamId: string) => Promise<{ ok: boolean; reason?: string }>;
+  toggleTeamCompetition: (
+    teamId: string,
+    competition: CompetitionId
+  ) => Promise<{ ok: boolean; reason?: string }>;
   addCustomKeyword: (keyword: string) => Promise<void>;
   removeCustomKeyword: (keyword: string) => Promise<void>;
   updateNotificationSettings: (patch: Partial<NotificationSettings>) => Promise<void>;
@@ -64,7 +84,6 @@ interface AppContextValue {
   removeFeed: (id: string) => Promise<void>;
   resetBuiltInFeeds: () => Promise<void>;
   requestNotificationsPermission: () => Promise<boolean>;
-  triggerTestNotification: () => Promise<{ ok: boolean; message: string }>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -74,6 +93,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [syncing, setSyncing] = useState(false);
 
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
+  const [teamCompetitions, setTeamCompetitions] = useState<TeamCompetitionPrefs>({});
   const [customKeywords, setCustomKeywords] = useState<string[]>([]);
   const [feeds, setFeeds] = useState<FeedConfig[]>(DEFAULT_ICS_FEEDS);
   const [notificationSettings, setNotificationSettings] =
@@ -90,9 +110,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     useState(false);
   const [backgroundSyncLabel, setBackgroundSyncLabel] = useState('Initializing…');
 
-  // Keep latest values in refs to avoid stale closures during async sync cascades
   const stateRef = useRef({
     selectedTeamIds,
+    teamCompetitions,
     customKeywords,
     feeds,
     notificationSettings,
@@ -103,6 +123,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     stateRef.current = {
       selectedTeamIds,
+      teamCompetitions,
       customKeywords,
       feeds,
       notificationSettings,
@@ -111,6 +132,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [
     selectedTeamIds,
+    teamCompetitions,
     customKeywords,
     feeds,
     notificationSettings,
@@ -143,6 +165,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const runSync = useCallback(
     async (overrides?: {
       selectedTeamIds?: string[];
+      teamCompetitions?: TeamCompetitionPrefs;
       customKeywords?: string[];
       feeds?: FeedConfig[];
       dataSourceSettings?: DataSourceSettings;
@@ -150,6 +173,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }) => {
       const current = stateRef.current;
       const nextTeams = overrides?.selectedTeamIds ?? current.selectedTeamIds;
+      const nextTeamComps =
+        overrides?.teamCompetitions ?? current.teamCompetitions;
       const nextKeywords = overrides?.customKeywords ?? current.customKeywords;
       const nextFeeds = overrides?.feeds ?? current.feeds;
       const nextDataSettings =
@@ -161,6 +186,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const updated = await syncSchedules({
           selectedTeamIds: nextTeams,
+          teamCompetitions: nextTeamComps,
           customKeywords: nextKeywords,
           feeds: nextFeeds,
           dataSourceSettings: nextDataSettings,
@@ -174,7 +200,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [applyNotificationReschedule]
   );
 
-  // Initial hydration on app mount
   useEffect(() => {
     let mounted = true;
 
@@ -190,6 +215,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!mounted) return;
 
       setSelectedTeamIds(persisted.selectedTeamIds);
+      setTeamCompetitions(persisted.teamCompetitions);
       setCustomKeywords(persisted.customKeywords);
       setFeeds(persisted.feeds);
       setNotificationSettings(persisted.notificationSettings);
@@ -216,15 +242,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (mounted) setBackgroundSyncLabel('Requires standalone Android build');
       }
 
-      // If no cached games yet or cache is older than 6 hours, sync immediately
+      const hasSelections =
+        persisted.selectedTeamIds.length > 0 ||
+        persisted.customKeywords.length > 0;
+
       const lastSyncMs = persisted.cachedSchedule.lastSyncedAt
         ? new Date(persisted.cachedSchedule.lastSyncedAt).getTime()
         : 0;
       const isStale = Date.now() - lastSyncMs > 6 * 60 * 60 * 1000;
 
-      if (persisted.cachedSchedule.games.length === 0 || isStale) {
+      if (hasSelections && (persisted.cachedSchedule.games.length === 0 || isStale)) {
         await runSync({
           selectedTeamIds: persisted.selectedTeamIds,
+          teamCompetitions: persisted.teamCompetitions,
           customKeywords: persisted.customKeywords,
           feeds: persisted.feeds,
           dataSourceSettings: persisted.dataSourceSettings,
@@ -242,9 +272,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [runSync]);
 
-  const refreshSchedule = useCallback(async () => {
-    await runSync();
-  }, [runSync]);
+  const refreshSchedule = useCallback(
+    async (options?: { force?: boolean }): Promise<RefreshResult> => {
+      const force = options?.force ?? false;
+      const current = stateRef.current;
+
+      if (
+        current.selectedTeamIds.length === 0 &&
+        current.customKeywords.length === 0
+      ) {
+        return { skipped: true };
+      }
+
+      if (!force && current.cachedSchedule.lastSyncedAt) {
+        const elapsedMs =
+          Date.now() - new Date(current.cachedSchedule.lastSyncedAt).getTime();
+        if (elapsedMs < PULL_REFRESH_COOLDOWN_MS) {
+          const retryInSeconds = Math.ceil(
+            (PULL_REFRESH_COOLDOWN_MS - elapsedMs) / 1000
+          );
+          return { skipped: true, retryInSeconds };
+        }
+      }
+
+      await runSync();
+      return { skipped: false };
+    },
+    [runSync]
+  );
 
   const toggleTeam = useCallback(
     async (teamId: string): Promise<{ ok: boolean; reason?: string }> => {
@@ -262,9 +317,63 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ? current.filter((id) => id !== teamId)
         : [...current, teamId];
 
+      const nextComps = { ...stateRef.current.teamCompetitions };
+      if (!exists) {
+        const team = getTeamById(teamId);
+        if (team) {
+          nextComps[teamId] = [...team.competitions];
+        }
+      } else {
+        delete nextComps[teamId];
+      }
+
       setSelectedTeamIds(next);
-      await saveSelectedTeamIds(next);
-      void runSync({ selectedTeamIds: next });
+      setTeamCompetitions(nextComps);
+      await Promise.all([
+        saveSelectedTeamIds(next),
+        saveTeamCompetitions(nextComps),
+      ]);
+      void runSync({ selectedTeamIds: next, teamCompetitions: nextComps });
+      return { ok: true };
+    },
+    [runSync]
+  );
+
+  const toggleTeamCompetition = useCallback(
+    async (
+      teamId: string,
+      competition: CompetitionId
+    ): Promise<{ ok: boolean; reason?: string }> => {
+      const team = getTeamById(teamId);
+      if (!team || !team.competitions.includes(competition)) {
+        return { ok: false };
+      }
+
+      const currentEnabled = getEnabledCompetitionsForTeam(
+        team,
+        stateRef.current.teamCompetitions
+      );
+      const isEnabled = currentEnabled.includes(competition);
+
+      if (isEnabled && currentEnabled.length <= 1) {
+        return {
+          ok: false,
+          reason: `Keep at least 1 competition enabled for ${team.shortName}, or deselect the team.`,
+        };
+      }
+
+      const nextList = isEnabled
+        ? currentEnabled.filter((c) => c !== competition)
+        : [...currentEnabled, competition];
+
+      const nextComps: TeamCompetitionPrefs = {
+        ...stateRef.current.teamCompetitions,
+        [teamId]: nextList,
+      };
+
+      setTeamCompetitions(nextComps);
+      await saveTeamCompetitions(nextComps);
+      void runSync({ teamCompetitions: nextComps });
       return { ok: true };
     },
     [runSync]
@@ -376,19 +485,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return res.granted;
   }, [applyNotificationReschedule]);
 
-  const triggerTestNotification = useCallback(async () => {
-    const res = await scheduleTestNotification5s();
-    if (res.ok) {
-      setNotificationPermissionGranted(true);
-    }
-    return res;
-  }, []);
-
   const value = useMemo<AppContextValue>(
     () => ({
       hydrated,
       syncing,
       selectedTeamIds,
+      teamCompetitions,
       customKeywords,
       feeds,
       notificationSettings,
@@ -399,6 +501,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       backgroundSyncLabel,
       refreshSchedule,
       toggleTeam,
+      toggleTeamCompetition,
       addCustomKeyword,
       removeCustomKeyword,
       updateNotificationSettings,
@@ -408,12 +511,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeFeed,
       resetBuiltInFeeds,
       requestNotificationsPermission,
-      triggerTestNotification,
     }),
     [
       hydrated,
       syncing,
       selectedTeamIds,
+      teamCompetitions,
       customKeywords,
       feeds,
       notificationSettings,
@@ -424,6 +527,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       backgroundSyncLabel,
       refreshSchedule,
       toggleTeam,
+      toggleTeamCompetition,
       addCustomKeyword,
       removeCustomKeyword,
       updateNotificationSettings,
@@ -433,7 +537,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeFeed,
       resetBuiltInFeeds,
       requestNotificationsPermission,
-      triggerTestNotification,
     ]
   );
 

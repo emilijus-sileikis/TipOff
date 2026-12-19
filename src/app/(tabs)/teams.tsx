@@ -19,13 +19,18 @@ import {
 import { COLORS, COMPETITION_META, RADIUS, SPACING } from '../../constants/theme';
 import { useApp } from '../../context/AppContext';
 import { CompetitionId } from '../../types';
-import { normalizeMatchText } from '../../utils/teamMatcher';
+import {
+  getEnabledCompetitionsForTeam,
+  normalizeMatchText,
+} from '../../utils/teamMatcher';
 
 export default function TeamsScreen() {
   const {
     selectedTeamIds,
+    teamCompetitions,
     customKeywords,
     toggleTeam,
+    toggleTeamCompetition,
     addCustomKeyword,
     removeCustomKeyword,
   } = useApp();
@@ -57,6 +62,13 @@ export default function TeamsScreen() {
     }
   };
 
+  const handleToggleComp = async (teamId: string, comp: CompetitionId) => {
+    const res = await toggleTeamCompetition(teamId, comp);
+    if (!res.ok && res.reason) {
+      Alert.alert('Competition Required', res.reason);
+    }
+  };
+
   const handleAddKeyword = async () => {
     const cleaned = keywordInput.trim();
     if (!cleaned) return;
@@ -69,9 +81,9 @@ export default function TeamsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.title}>My Teams</Text>
+          <Text style={styles.title}>Teams</Text>
           <Text style={styles.subtitle}>
-            Follow up to {MAX_SELECTED_TEAMS} clubs or national teams
+            Follow up to {MAX_SELECTED_TEAMS} teams & choose which leagues alert you
           </Text>
         </View>
         <View style={styles.counterBadge}>
@@ -179,52 +191,102 @@ export default function TeamsScreen() {
           const isSelected = selectedSet.has(team.id);
           const atLimit =
             !isSelected && selectedTeamIds.length >= MAX_SELECTED_TEAMS;
+          const enabledComps = isSelected
+            ? getEnabledCompetitionsForTeam(team, teamCompetitions)
+            : team.competitions;
+          const hasMultipleComps = team.competitions.length > 1;
 
           return (
-            <Pressable
+            <View
               key={team.id}
               style={[
-                styles.teamCard,
+                styles.teamCardOuter,
                 isSelected && styles.teamCardSelected,
                 atLimit && styles.teamCardDisabled,
               ]}
-              onPress={() => void handleToggleTeam(team.id)}
             >
-              <View
-                style={[
-                  styles.colorStripe,
-                  { backgroundColor: team.accentColor },
-                ]}
-              />
-
-              <View style={styles.abbrBox}>
-                <Text style={styles.abbrLabel}>{team.abbreviation}</Text>
-              </View>
-
-              <View style={styles.teamInfo}>
-                <Text style={styles.teamName} numberOfLines={1}>
-                  {team.name}
-                </Text>
-                <View style={styles.badgesRow}>
-                  {team.competitions.map((comp) => (
-                    <CompetitionBadge key={comp} competition={comp} compact />
-                  ))}
-                </View>
-              </View>
-
-              <View
-                style={[
-                  styles.checkCircle,
-                  isSelected && styles.checkCircleActive,
-                ]}
+              <Pressable
+                style={styles.teamCardMain}
+                onPress={() => void handleToggleTeam(team.id)}
               >
-                {isSelected ? (
-                  <Ionicons name="checkmark" size={16} color="#090C11" />
-                ) : (
-                  <Ionicons name="add" size={16} color={COLORS.textMuted} />
-                )}
-              </View>
-            </Pressable>
+                <View
+                  style={[
+                    styles.colorStripe,
+                    { backgroundColor: team.accentColor },
+                  ]}
+                />
+
+                <View style={styles.abbrBox}>
+                  <Text style={styles.abbrLabel}>{team.abbreviation}</Text>
+                </View>
+
+                <View style={styles.teamInfo}>
+                  <Text style={styles.teamName} numberOfLines={1}>
+                    {team.name}
+                  </Text>
+                  <View style={styles.badgesRow}>
+                    {team.competitions.map((comp) => (
+                      <CompetitionBadge key={comp} competition={comp} compact />
+                    ))}
+                  </View>
+                </View>
+
+                <View
+                  style={[
+                    styles.checkCircle,
+                    isSelected && styles.checkCircleActive,
+                  ]}
+                >
+                  {isSelected ? (
+                    <Ionicons name="checkmark" size={16} color="#090C11" />
+                  ) : (
+                    <Ionicons name="add" size={16} color={COLORS.textMuted} />
+                  )}
+                </View>
+              </Pressable>
+
+              {/* Per-team competition filter toggles when selected & plays in multiple competitions */}
+              {isSelected && hasMultipleComps && (
+                <View style={styles.compToggleFooter}>
+                  <Text style={styles.compToggleLabel}>Track & alert for:</Text>
+                  <View style={styles.compToggleRow}>
+                    {team.competitions.map((comp) => {
+                      const active = enabledComps.includes(comp);
+                      const meta = COMPETITION_META[comp];
+                      return (
+                        <Pressable
+                          key={comp}
+                          style={[
+                            styles.compToggleChip,
+                            active
+                              ? {
+                                  backgroundColor: meta.bg,
+                                  borderColor: meta.border,
+                                }
+                              : styles.compToggleChipOff,
+                          ]}
+                          onPress={() => void handleToggleComp(team.id, comp)}
+                        >
+                          <Ionicons
+                            name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                            size={14}
+                            color={active ? meta.text : COLORS.textMuted}
+                          />
+                          <Text
+                            style={[
+                              styles.compToggleText,
+                              { color: active ? meta.text : COLORS.textMuted },
+                            ]}
+                          >
+                            {meta.shortLabel}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+            </View>
           );
         })}
 
@@ -398,17 +460,19 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     marginBottom: SPACING.sm,
   },
-  teamCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  teamCardOuter: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    paddingRight: SPACING.md,
-    paddingVertical: 12,
     marginBottom: 10,
     overflow: 'hidden',
+  },
+  teamCardMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: SPACING.md,
+    paddingVertical: 12,
   },
   teamCardSelected: {
     backgroundColor: COLORS.surfaceElevated,
@@ -467,6 +531,48 @@ const styles = StyleSheet.create({
   checkCircleActive: {
     backgroundColor: COLORS.accent,
     borderColor: COLORS.accent,
+  },
+  compToggleFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  compToggleLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  compToggleRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  compToggleChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+  },
+  compToggleChipOff: {
+    backgroundColor: COLORS.surfaceHighlight,
+    borderColor: COLORS.border,
+    opacity: 0.65,
+  },
+  compToggleText: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
   },
   keywordsSection: {
     marginTop: SPACING.xl,

@@ -57,11 +57,6 @@ export function GameCard({ game, variant = 'upcoming' }: GameCardProps) {
       <View style={styles.topRow}>
         <View style={styles.topLeft}>
           <CompetitionBadge competition={game.competition} />
-          {game.source === 'demo' && (
-            <View style={styles.demoTag}>
-              <Text style={styles.demoTagText}>DEMO</Text>
-            </View>
-          )}
         </View>
 
         <View style={[styles.timeChip, isToday && styles.timeChipToday]}>
@@ -196,20 +191,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  demoTag: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: COLORS.surfaceHighlight,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  demoTagText: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: COLORS.textMuted,
-    letterSpacing: 0.6,
   },
   timeChip: {
     flexDirection: 'row',

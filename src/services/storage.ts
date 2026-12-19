@@ -1,15 +1,21 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_ICS_FEEDS, DEFAULT_SELECTED_TEAM_IDS } from '../constants/teams';
+import {
+  DEFAULT_ICS_FEEDS,
+  DEFAULT_SELECTED_TEAM_IDS,
+  TEAM_CATALOG,
+} from '../constants/teams';
 import {
   AppPersistedState,
   CachedSchedule,
   DataSourceSettings,
   FeedConfig,
   NotificationSettings,
+  TeamCompetitionPrefs,
 } from '../types';
 
 const STORAGE_KEYS = {
   SELECTED_TEAMS: '@tipoff/selected_team_ids_v1',
+  TEAM_COMPETITIONS: '@tipoff/team_competitions_v1',
   CUSTOM_KEYWORDS: '@tipoff/custom_keywords_v1',
   FEEDS: '@tipoff/ics_feeds_v1',
   NOTIFICATION_SETTINGS: '@tipoff/notification_settings_v1',
@@ -26,8 +32,6 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
 };
 
 export const DEFAULT_DATA_SOURCE_SETTINGS: DataSourceSettings = {
-  demoMode: false,
-  autoDemoFallback: true,
   enableLklScraper: true,
   enableEuroLeagueFeed: true,
   enableEuroCupFeed: true,
@@ -38,7 +42,6 @@ export const DEFAULT_DATA_SOURCE_SETTINGS: DataSourceSettings = {
 export const DEFAULT_CACHED_SCHEDULE: CachedSchedule = {
   games: [],
   lastSyncedAt: null,
-  usingDemoData: false,
   sourceStatuses: [],
 };
 
@@ -58,11 +61,33 @@ async function writeJson<T>(key: string, value: T): Promise<void> {
 
 export async function loadSelectedTeamIds(): Promise<string[]> {
   const ids = await readJson<string[] | null>(STORAGE_KEYS.SELECTED_TEAMS, null);
-  return Array.isArray(ids) ? ids : DEFAULT_SELECTED_TEAM_IDS;
+  if (!Array.isArray(ids)) return DEFAULT_SELECTED_TEAM_IDS;
+
+  // Drop any removed/obsolete team IDs (e.g. Wolves Twinsbet)
+  const validIds = new Set(TEAM_CATALOG.map((t) => t.id));
+  const cleaned = ids.filter((id) => validIds.has(id));
+  if (cleaned.length !== ids.length) {
+    await saveSelectedTeamIds(cleaned);
+  }
+  return cleaned;
 }
 
 export async function saveSelectedTeamIds(teamIds: string[]): Promise<void> {
   await writeJson(STORAGE_KEYS.SELECTED_TEAMS, teamIds);
+}
+
+export async function loadTeamCompetitions(): Promise<TeamCompetitionPrefs> {
+  const stored = await readJson<TeamCompetitionPrefs>(
+    STORAGE_KEYS.TEAM_COMPETITIONS,
+    {}
+  );
+  return stored && typeof stored === 'object' ? stored : {};
+}
+
+export async function saveTeamCompetitions(
+  prefs: TeamCompetitionPrefs
+): Promise<void> {
+  await writeJson(STORAGE_KEYS.TEAM_COMPETITIONS, prefs);
 }
 
 export async function loadCustomKeywords(): Promise<string[]> {
@@ -83,7 +108,6 @@ const LEGACY_BROKEN_CALOVO_URLS = new Set([
 export async function loadFeeds(): Promise<FeedConfig[]> {
   const feeds = await readJson<FeedConfig[] | null>(STORAGE_KEYS.FEEDS, null);
   if (!Array.isArray(feeds)) return DEFAULT_ICS_FEEDS;
-  // Clean out legacy placeholder Calovo slugs that return 404 while preserving any user-edited/custom feeds
   const cleaned = feeds.filter(
     (f) => !(f.isBuiltIn && LEGACY_BROKEN_CALOVO_URLS.has(f.url.trim()))
   );
@@ -120,8 +144,17 @@ export async function loadDataSourceSettings(): Promise<DataSourceSettings> {
     {}
   );
   return {
-    ...DEFAULT_DATA_SOURCE_SETTINGS,
-    ...stored,
+    enableLklScraper:
+      stored.enableLklScraper ?? DEFAULT_DATA_SOURCE_SETTINGS.enableLklScraper,
+    enableEuroLeagueFeed:
+      stored.enableEuroLeagueFeed ??
+      DEFAULT_DATA_SOURCE_SETTINGS.enableEuroLeagueFeed,
+    enableEuroCupFeed:
+      stored.enableEuroCupFeed ?? DEFAULT_DATA_SOURCE_SETTINGS.enableEuroCupFeed,
+    enableBclFeed:
+      stored.enableBclFeed ?? DEFAULT_DATA_SOURCE_SETTINGS.enableBclFeed,
+    enableFibaFeed:
+      stored.enableFibaFeed ?? DEFAULT_DATA_SOURCE_SETTINGS.enableFibaFeed,
   };
 }
 
@@ -136,11 +169,16 @@ export async function loadCachedSchedule(): Promise<CachedSchedule> {
     STORAGE_KEYS.CACHED_SCHEDULE,
     {}
   );
+  // Strip any previously cached demo fixtures from v1.0.0
+  const games = Array.isArray(stored.games)
+    ? stored.games.filter((g) => (g.source as string) !== 'demo')
+    : [];
   return {
-    ...DEFAULT_CACHED_SCHEDULE,
-    ...stored,
-    games: Array.isArray(stored.games) ? stored.games : [],
-    sourceStatuses: Array.isArray(stored.sourceStatuses) ? stored.sourceStatuses : [],
+    games,
+    lastSyncedAt: stored.lastSyncedAt ?? null,
+    sourceStatuses: Array.isArray(stored.sourceStatuses)
+      ? stored.sourceStatuses
+      : [],
   };
 }
 
@@ -151,6 +189,7 @@ export async function saveCachedSchedule(schedule: CachedSchedule): Promise<void
 export async function loadAllPersistedState(): Promise<AppPersistedState> {
   const [
     selectedTeamIds,
+    teamCompetitions,
     customKeywords,
     feeds,
     notificationSettings,
@@ -158,6 +197,7 @@ export async function loadAllPersistedState(): Promise<AppPersistedState> {
     cachedSchedule,
   ] = await Promise.all([
     loadSelectedTeamIds(),
+    loadTeamCompetitions(),
     loadCustomKeywords(),
     loadFeeds(),
     loadNotificationSettings(),
@@ -167,6 +207,7 @@ export async function loadAllPersistedState(): Promise<AppPersistedState> {
 
   return {
     selectedTeamIds,
+    teamCompetitions,
     customKeywords,
     feeds,
     notificationSettings,

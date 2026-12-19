@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../constants/theme';
 import { useApp } from '../../context/AppContext';
 
 export default function TabsLayout() {
   const { selectedTeamIds } = useApp();
+  const insets = useSafeAreaInsets();
+  const bottomPadding = Math.max(insets.bottom, 10);
 
   return (
     <Tabs
@@ -18,8 +20,8 @@ export default function TabsLayout() {
           backgroundColor: '#0C1017',
           borderTopColor: COLORS.borderSubtle,
           borderTopWidth: 1,
-          height: Platform.OS === 'android' ? 64 : 84,
-          paddingBottom: Platform.OS === 'android' ? 8 : 24,
+          height: 58 + bottomPadding,
+          paddingBottom: bottomPadding,
           paddingTop: 8,
         },
         tabBarLabelStyle: {
@@ -45,7 +47,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="teams"
         options={{
-          title: 'My Teams',
+          title: 'Teams',
           tabBarBadge: selectedTeamIds.length > 0 ? selectedTeamIds.length : undefined,
           tabBarBadgeStyle: {
             backgroundColor: COLORS.accent,
@@ -55,7 +57,7 @@ export default function TabsLayout() {
           },
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
-              name={focused ? 'shield' : 'shield-outline'}
+              name={focused ? 'people' : 'people-outline'}
               size={size}
               color={typeof color === 'string' ? color : COLORS.textMuted}
             />
@@ -68,7 +70,7 @@ export default function TabsLayout() {
           title: 'Settings',
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
-              name={focused ? 'notifications' : 'notifications-outline'}
+              name={focused ? 'settings' : 'settings-outline'}
               size={size}
               color={typeof color === 'string' ? color : COLORS.textMuted}
             />

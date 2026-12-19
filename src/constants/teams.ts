@@ -11,7 +11,6 @@ export const LKL_ABBREVIATION_MAP: Record<string, string> = {
   ŽAL: 'Žalgiris Kaunas',
   ZAL: 'Žalgiris Kaunas',
   RYT: 'Rytas Vilnius',
-  WOL: 'Wolves Twinsbet Vilnius',
   LIE: '7bet-Lietkabelis Panevėžys',
   LKB: '7bet-Lietkabelis Panevėžys',
   NEP: 'Neptūnas Klaipėda',
@@ -50,17 +49,6 @@ export const TEAM_CATALOG: TeamOption[] = [
     competitions: ['LKL', 'BCL'],
     aliases: ['Rytas', 'Rytas Vilnius', 'BC Rytas', 'Vilniaus Rytas', 'RYT'],
     accentColor: '#DC2626',
-    country: 'LT',
-  },
-  {
-    id: 'wolves',
-    name: 'Wolves Twinsbet Vilnius',
-    shortName: 'Wolves',
-    abbreviation: 'WOL',
-    primaryCompetition: 'LKL',
-    competitions: ['LKL', 'EUROCUP'],
-    aliases: ['Wolves', 'BC Wolves', 'Wolves Vilnius', 'Wolves Twinsbet', 'WOL'],
-    accentColor: '#10B981',
     country: 'LT',
   },
   {
@@ -458,12 +446,7 @@ export const TEAM_CATALOG: TeamOption[] = [
   },
 ];
 
-export const DEFAULT_SELECTED_TEAM_IDS: string[] = [
-  'zalgiris',
-  'rytas',
-  'lietkabelis',
-  'lithuania',
-];
+export const DEFAULT_SELECTED_TEAM_IDS: string[] = [];
 
 /**
  * Custom .ics / webcal:// calendar feeds start empty because all five competitions

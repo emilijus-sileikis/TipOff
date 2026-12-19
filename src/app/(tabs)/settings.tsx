@@ -47,14 +47,9 @@ export default function SettingsScreen() {
     removeFeed,
     resetBuiltInFeeds,
     requestNotificationsPermission,
-    triggerTestNotification,
   } = useApp();
 
   const [timePickerOpen, setTimePickerOpen] = useState(false);
-  const [testBanner, setTestBanner] = useState<{
-    ok: boolean;
-    message: string;
-  } | null>(null);
 
   const [feedModalOpen, setFeedModalOpen] = useState(false);
   const [feedDraft, setFeedDraft] = useState<FeedDraft>({
@@ -62,12 +57,6 @@ export default function SettingsScreen() {
     url: '',
     competition: 'BCL',
   });
-
-  const handleTestNotification = async () => {
-    setTestBanner(null);
-    const res = await triggerTestNotification();
-    setTestBanner(res);
-  };
 
   const openAddFeedModal = () => {
     setFeedDraft({
@@ -140,9 +129,9 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>Notifications & Settings</Text>
+        <Text style={styles.title}>Settings</Text>
         <Text style={styles.subtitle}>
-          100% local Android alerts · Zero backend · Zero API keys
+          Local game-day alerts · Zero backend · Zero API keys
         </Text>
       </View>
 
@@ -151,7 +140,7 @@ export default function SettingsScreen() {
         contentContainerStyle={styles.scrollContent}
       >
         {/* ── 1. LOCAL NOTIFICATIONS CARD ── */}
-        <Text style={styles.groupLabel}>LOCAL GAME-DAY NOTIFICATIONS</Text>
+        <Text style={styles.groupLabel}>GAME-DAY NOTIFICATIONS</Text>
         <View style={styles.card}>
           {/* Permission + scheduled count header */}
           <View style={styles.statusRow}>
@@ -170,7 +159,7 @@ export default function SettingsScreen() {
               <View>
                 <Text style={styles.statusTitle}>
                   {notificationPermissionGranted
-                    ? 'Android Notifications Enabled'
+                    ? 'Notifications Enabled'
                     : 'Notifications Permission Needed'}
                 </Text>
                 <Text style={styles.statusSub}>
@@ -264,84 +253,11 @@ export default function SettingsScreen() {
               }
             />
           </View>
-
-          <View style={styles.divider} />
-
-          {/* Test Notification (5s) button */}
-          <Pressable
-            style={styles.testNotifBtn}
-            onPress={() => void handleTestNotification()}
-          >
-            <Ionicons name="notifications-outline" size={18} color="#090C11" />
-            <Text style={styles.testNotifBtnText}>Test Notification (5s)</Text>
-          </Pressable>
-
-          {testBanner && (
-            <View
-              style={[
-                styles.testFeedback,
-                testBanner.ok ? styles.testFeedbackOk : styles.testFeedbackErr,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.testFeedbackText,
-                  { color: testBanner.ok ? COLORS.liveGreen : COLORS.danger },
-                ]}
-              >
-                {testBanner.message}
-              </Text>
-            </View>
-          )}
         </View>
 
-        {/* ── 2. DATA SOURCES & DEMO MODE ── */}
-        <Text style={styles.groupLabel}>DATA SOURCES & OFFLINE MODE</Text>
+        {/* ── 2. LIVE DATA SOURCES ── */}
+        <Text style={styles.groupLabel}>LIVE DATA SOURCES</Text>
         <View style={styles.card}>
-          <View style={styles.settingRow}>
-            <View style={styles.settingInfo}>
-              <Text style={styles.settingTitle}>Demo / Sample Schedule Mode</Text>
-              <Text style={styles.settingDesc}>
-                Display realistic LKL, EuroLeague, BCL & Lithuania games offline
-              </Text>
-            </View>
-            <Switch
-              value={dataSourceSettings.demoMode}
-              onValueChange={(val) =>
-                void updateDataSourceSettings({ demoMode: val })
-              }
-              trackColor={{ false: COLORS.border, true: COLORS.accentBorder }}
-              thumbColor={
-                dataSourceSettings.demoMode ? COLORS.accent : COLORS.textMuted
-              }
-            />
-          </View>
-
-          <View style={styles.divider} />
-
-          <View style={styles.settingRow}>
-            <View style={styles.settingInfo}>
-              <Text style={styles.settingTitle}>Auto-Fallback to Demo</Text>
-              <Text style={styles.settingDesc}>
-                Show sample fixtures if live feeds return 0 upcoming games
-              </Text>
-            </View>
-            <Switch
-              value={dataSourceSettings.autoDemoFallback}
-              onValueChange={(val) =>
-                void updateDataSourceSettings({ autoDemoFallback: val })
-              }
-              trackColor={{ false: COLORS.border, true: COLORS.accentBorder }}
-              thumbColor={
-                dataSourceSettings.autoDemoFallback
-                  ? COLORS.accent
-                  : COLORS.textMuted
-              }
-            />
-          </View>
-
-          <View style={styles.divider} />
-
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
               <Text style={styles.settingTitle}>LKL Built-In Parser (lkl.lt)</Text>
@@ -392,7 +308,7 @@ export default function SettingsScreen() {
             <View style={styles.settingInfo}>
               <Text style={styles.settingTitle}>EuroCup Keyless Feed</Text>
               <Text style={styles.settingDesc}>
-                Public BKT EuroCup schedule (Lietkabelis, Wolves, etc.)
+                Public BKT EuroCup schedule (Lietkabelis, Valencia, etc.)
               </Text>
             </View>
             <Switch
@@ -457,7 +373,7 @@ export default function SettingsScreen() {
 
           <View style={styles.divider} />
 
-          {/* Background sync info & Sync Now button */}
+          {/* Background sync info & Force Sync button */}
           <View style={styles.bgRow}>
             <View style={styles.settingInfo}>
               <Text style={styles.settingTitle}>Background Auto-Refresh</Text>
@@ -471,7 +387,7 @@ export default function SettingsScreen() {
 
             <Pressable
               style={styles.syncNowBtn}
-              onPress={() => void refreshSchedule()}
+              onPress={() => void refreshSchedule({ force: true })}
               disabled={syncing}
             >
               {syncing ? (
@@ -842,37 +758,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: COLORS.accent,
     fontVariant: ['tabular-nums'],
-  },
-  testNotifBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: COLORS.accent,
-    borderRadius: RADIUS.md,
-    paddingVertical: 13,
-  },
-  testNotifBtnText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#090C11',
-  },
-  testFeedback: {
-    marginTop: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 8,
-    borderRadius: RADIUS.sm,
-  },
-  testFeedbackOk: {
-    backgroundColor: COLORS.liveGreenSoft,
-  },
-  testFeedbackErr: {
-    backgroundColor: COLORS.dangerSoft,
-  },
-  testFeedbackText: {
-    fontSize: 12,
-    fontWeight: '600',
-    textAlign: 'center',
   },
   bgRow: {
     flexDirection: 'row',

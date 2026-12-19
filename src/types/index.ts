@@ -26,7 +26,13 @@ export interface GameFixture {
   venue?: string;
   round?: string;
   broadcast?: string;
-  source: 'lkl' | 'euroleague-feed' | 'eurocup-feed' | 'bcl-official' | 'fiba-official' | 'ics' | 'demo';
+  source:
+    | 'lkl'
+    | 'euroleague-feed'
+    | 'eurocup-feed'
+    | 'bcl-official'
+    | 'fiba-official'
+    | 'ics';
   sourceName: string;
   matchedTeamIds: string[];
   matchedKeywords: string[];
@@ -52,8 +58,6 @@ export interface NotificationSettings {
 }
 
 export interface DataSourceSettings {
-  demoMode: boolean;
-  autoDemoFallback: boolean;
   enableLklScraper: boolean;
   enableEuroLeagueFeed: boolean;
   enableEuroCupFeed: boolean;
@@ -72,13 +76,18 @@ export interface FeedFetchStatus {
 export interface CachedSchedule {
   games: GameFixture[];
   lastSyncedAt: string | null;
-  usingDemoData: boolean;
-  demoReason?: 'manual' | 'fallback';
   sourceStatuses: FeedFetchStatus[];
 }
 
+/**
+ * Maps each selected team ID to the competitions the user wants to track & receive alerts for.
+ * Example: { zalgiris: ['EUROLEAGUE'], rytas: ['LKL', 'BCL'] }
+ */
+export type TeamCompetitionPrefs = Record<string, CompetitionId[]>;
+
 export interface AppPersistedState {
   selectedTeamIds: string[];
+  teamCompetitions: TeamCompetitionPrefs;
   customKeywords: string[];
   feeds: FeedConfig[];
   notificationSettings: NotificationSettings;

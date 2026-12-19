@@ -1,5 +1,10 @@
 import { TEAM_CATALOG } from '../constants/teams';
-import { GameFixture, TeamOption } from '../types';
+import {
+  CompetitionId,
+  GameFixture,
+  TeamCompetitionPrefs,
+  TeamOption,
+} from '../types';
 
 /**
  * Strips diacritics (e.g. Žalgiris -> zalgiris, Neptūnas -> neptunas, Šiauliai -> siauliai)
@@ -33,10 +38,28 @@ function matchesAlias(normalizedHaystack: string, alias: string): boolean {
   return normalizedHaystack.includes(normAlias);
 }
 
+/**
+ * Returns the active competitions enabled for a given team.
+ * If no custom subset is saved, all competitions the team participates in are active.
+ */
+export function getEnabledCompetitionsForTeam(
+  team: TeamOption,
+  teamCompetitions: TeamCompetitionPrefs
+): CompetitionId[] {
+  const saved = teamCompetitions[team.id];
+  if (!Array.isArray(saved) || saved.length === 0) {
+    return team.competitions;
+  }
+  const valid = saved.filter((c) => team.competitions.includes(c));
+  return valid.length > 0 ? valid : team.competitions;
+}
+
 export function matchTextAgainstTeamsAndKeywords(
   texts: (string | undefined)[],
   selectedTeamIds: string[],
-  customKeywords: string[]
+  customKeywords: string[],
+  competition?: CompetitionId,
+  teamCompetitions: TeamCompetitionPrefs = {}
 ): { matchedTeamIds: string[]; matchedKeywords: string[] } {
   const combined = normalizeMatchText(texts.filter(Boolean).join(' '));
   if (!combined) {
@@ -48,6 +71,14 @@ export function matchTextAgainstTeamsAndKeywords(
 
   const matchedTeamIds: string[] = [];
   for (const team of selectedTeams) {
+    // Respect per-team competition filters (e.g. EuroLeague-only for Žalgiris)
+    if (competition) {
+      const allowedComps = getEnabledCompetitionsForTeam(team, teamCompetitions);
+      if (!allowedComps.includes(competition)) {
+        continue;
+      }
+    }
+
     const candidates = [team.name, team.shortName, team.abbreviation, ...team.aliases];
     if (candidates.some((alias) => matchesAlias(combined, alias))) {
       matchedTeamIds.push(team.id);
@@ -69,7 +100,8 @@ export function matchTextAgainstTeamsAndKeywords(
 export function applyTeamMatching(
   fixture: GameFixture,
   selectedTeamIds: string[],
-  customKeywords: string[]
+  customKeywords: string[],
+  teamCompetitions: TeamCompetitionPrefs = {}
 ): GameFixture | null {
   const { matchedTeamIds, matchedKeywords } = matchTextAgainstTeamsAndKeywords(
     [
@@ -80,7 +112,9 @@ export function applyTeamMatching(
       fixture.rawSummary,
     ],
     selectedTeamIds,
-    customKeywords
+    customKeywords,
+    fixture.competition,
+    teamCompetitions
   );
 
   if (matchedTeamIds.length === 0 && matchedKeywords.length === 0) {

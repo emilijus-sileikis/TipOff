@@ -254,51 +254,6 @@ export async function rescheduleGameNotifications(
   };
 }
 
-/**
- * Schedules a 5-second local test notification to verify Android channels & permissions
- * immediately after installing the APK.
- */
-export async function scheduleTestNotification5s(): Promise<{
-  ok: boolean;
-  message: string;
-}> {
-  if (Platform.OS === 'web') {
-    return {
-      ok: false,
-      message: 'Local push notifications require Android or iOS (not web).',
-    };
-  }
-
-  const perm = await ensureNotificationPermissions();
-  if (!perm.granted) {
-    return {
-      ok: false,
-      message:
-        'Notification permission denied. Please enable notifications for TipOff in Android Settings.',
-    };
-  }
-
-  await scheduleNotificationAsync({
-    content: {
-      title: 'TipOff Test Alert · Ready for Game Day',
-      body: '[EuroLeague] Žalgiris Kaunas vs Real Madrid — 19:00 · Notifications are working!',
-      sound: 'default',
-      data: { kind: 'test' },
-    },
-    trigger: {
-      type: SchedulableTriggerInputTypes.TIME_INTERVAL,
-      seconds: 5,
-      repeats: false,
-      ...(isRunningInExpoGo() ? {} : { channelId: CHANNEL_GAME_DAY }),
-    },
-  });
-
-  return {
-    ok: true,
-    message: 'Test alert scheduled! It will appear in 5 seconds.',
-  };
-}
-
 export async function getScheduledNotificationCount(): Promise<number> {
   if (Platform.OS === 'web') return 0;
   try {

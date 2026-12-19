@@ -5,10 +5,10 @@ import {
   FeedConfig,
   FeedFetchStatus,
   GameFixture,
+  TeamCompetitionPrefs,
 } from '../types';
 import { getLocalDateKey, isWithinUpcomingWindow } from '../utils/dateUtils';
 import { applyTeamMatching, normalizeMatchText } from '../utils/teamMatcher';
-import { buildDemoSchedule } from './demoSchedule';
 import { fetchEuroleagueCompetitionSchedule } from './euroleagueParser';
 import { fetchBclSchedule, fetchFibaNationalTeamsSchedule } from './fibaParser';
 import { fetchAndParseIcsFeed } from './icsParser';
@@ -17,13 +17,14 @@ import { saveCachedSchedule } from './storage';
 
 export interface FetchScheduleParams {
   selectedTeamIds: string[];
+  teamCompetitions: TeamCompetitionPrefs;
   customKeywords: string[];
   feeds: FeedConfig[];
   dataSourceSettings: DataSourceSettings;
 }
 
 /**
- * Deduplicates games that appear in multiple feeds (e.g. EuroLeague JSON + EuroLeague .ics)
+ * Deduplicates games that appear in multiple feeds (e.g. EuroLeague JSON + custom .ics)
  * on the same local date between the same pair of teams, preferring richer metadata.
  */
 function deduplicateFixtures(fixtures: GameFixture[]): GameFixture[] {
@@ -36,7 +37,6 @@ function deduplicateFixtures(fixtures: GameFixture[]): GameFixture[] {
     'fiba-official': 4,
     lkl: 3,
     ics: 2,
-    demo: 1,
   };
 
   for (const fixture of fixtures) {
@@ -77,38 +77,34 @@ function deduplicateFixtures(fixtures: GameFixture[]): GameFixture[] {
 
 /**
  * Modular keyless schedule fetcher:
- * 1. Fetches enabled live sources in parallel (LKL scraper, EuroLeague/EuroCup keyless JSON feeds, public/custom .ics feeds).
- * 2. Filters to the next 14 days and matches selected teams + custom keywords.
- * 3. Falls back cleanly to Demo Schedule if Demo Mode is enabled OR if live feeds return 0 upcoming games (when autoDemoFallback is enabled).
+ * 1. Skips network calls when 0 teams and 0 custom keywords are selected.
+ * 2. Fetches enabled live sources in parallel (LKL, EuroLeague, EuroCup, BCL, FIBA, custom .ics).
+ * 3. Filters to the next 14 days and matches selected teams (respecting per-team competition prefs) + custom keywords.
  * 4. Caches results in AsyncStorage for instant offline startup.
  */
 export async function syncSchedules(params: FetchScheduleParams): Promise<CachedSchedule> {
-  const { selectedTeamIds, customKeywords, feeds, dataSourceSettings } = params;
+  const {
+    selectedTeamIds,
+    teamCompetitions,
+    customKeywords,
+    feeds,
+    dataSourceSettings,
+  } = params;
+
   const now = new Date();
   const syncedAt = now.toISOString();
 
-  // Manual Demo Mode — immediate offline sample fixtures
-  if (dataSourceSettings.demoMode) {
-    const demoGames = buildDemoSchedule(selectedTeamIds, customKeywords, now);
-    const schedule: CachedSchedule = {
-      games: demoGames,
-      lastSyncedAt: syncedAt,
-      usingDemoData: true,
-      demoReason: 'manual',
-      sourceStatuses: [
-        {
-          sourceId: 'demo',
-          sourceName: 'Demo / Sample Schedule',
-          ok: true,
-          gamesFound: demoGames.length,
-        },
-      ],
+  // If no teams or keywords are followed yet, don't hit external endpoints unnecessarily
+  if (selectedTeamIds.length === 0 && customKeywords.length === 0) {
+    const empty: CachedSchedule = {
+      games: [],
+      lastSyncedAt: null,
+      sourceStatuses: [],
     };
-    await saveCachedSchedule(schedule);
-    return schedule;
+    await saveCachedSchedule(empty);
+    return empty;
   }
 
-  // Build parallel fetch tasks
   const tasks: {
     sourceId: string;
     sourceName: string;
@@ -194,33 +190,17 @@ export async function syncSchedules(params: FetchScheduleParams): Promise<Cached
     }
   });
 
-  // Filter to upcoming 14-day window + selected teams / custom keywords
+  // Filter to upcoming 14-day window + selected teams (per-team competition prefs) + custom keywords
   const upcomingFiltered = rawFixtures
     .filter((f) => isWithinUpcomingWindow(f.tipOffIso, UPCOMING_WINDOW_DAYS, now))
-    .map((f) => applyTeamMatching(f, selectedTeamIds, customKeywords))
+    .map((f) => applyTeamMatching(f, selectedTeamIds, customKeywords, teamCompetitions))
     .filter((f): f is GameFixture => f !== null);
 
   const dedupedLiveGames = deduplicateFixtures(upcomingFiltered);
 
-  // If live feeds returned 0 games (e.g., offline first launch, off-season, or feed URL changed)
-  // and autoDemoFallback is enabled, supply Demo Schedule so the app stays usable immediately.
-  if (dedupedLiveGames.length === 0 && dataSourceSettings.autoDemoFallback) {
-    const demoGames = buildDemoSchedule(selectedTeamIds, customKeywords, now);
-    const schedule: CachedSchedule = {
-      games: demoGames,
-      lastSyncedAt: syncedAt,
-      usingDemoData: true,
-      demoReason: 'fallback',
-      sourceStatuses,
-    };
-    await saveCachedSchedule(schedule);
-    return schedule;
-  }
-
   const schedule: CachedSchedule = {
     games: dedupedLiveGames,
     lastSyncedAt: syncedAt,
-    usingDemoData: false,
     sourceStatuses,
   };
   await saveCachedSchedule(schedule);

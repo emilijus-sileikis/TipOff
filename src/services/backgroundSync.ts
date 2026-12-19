@@ -18,6 +18,7 @@ if (Platform.OS !== 'web') {
       const state = await loadAllPersistedState();
       const schedule = await syncSchedules({
         selectedTeamIds: state.selectedTeamIds,
+        teamCompetitions: state.teamCompetitions,
         customKeywords: state.customKeywords,
         feeds: state.feeds,
         dataSourceSettings: state.dataSourceSettings,

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -35,6 +35,32 @@ export default function GamesScreen() {
   } = useApp();
 
   const [selectedComp, setSelectedComp] = useState<CompetitionId | 'ALL'>('ALL');
+  const [cooldownNotice, setCooldownNotice] = useState<string | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
+
+  const showCooldownNotice = useCallback((message: string) => {
+    setCooldownNotice(message);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => {
+      setCooldownNotice(null);
+    }, 3000);
+  }, []);
+
+  const handleRefresh = useCallback(async () => {
+    const res = await refreshSchedule({ force: false });
+    if (res.skipped && res.retryInSeconds) {
+      const mins = Math.ceil(res.retryInSeconds / 60);
+      showCooldownNotice(
+        `Already up to date · next refresh in ${mins} ${mins === 1 ? 'min' : 'mins'}`
+      );
+    }
+  }, [refreshSchedule, showCooldownNotice]);
 
   const filteredGames = useMemo(() => {
     if (selectedComp === 'ALL') return cachedSchedule.games;
@@ -74,7 +100,7 @@ export default function GamesScreen() {
 
   const lastSyncDisplay = cachedSchedule.lastSyncedAt
     ? `Synced ${formatLocalTime24h(cachedSchedule.lastSyncedAt)}`
-    : 'Not synced yet';
+    : 'Select teams to sync';
 
   const hasFiltersConfigured =
     selectedTeamIds.length > 0 || customKeywords.length > 0;
@@ -91,136 +117,127 @@ export default function GamesScreen() {
               resizeMode="cover"
             />
             <Text style={styles.brandTitle}>TipOff</Text>
-            {cachedSchedule.usingDemoData && (
-              <View style={styles.modePill}>
-                <Text style={styles.modePillText}>
-                  {cachedSchedule.demoReason === 'manual' ? 'DEMO' : 'SAMPLE'}
-                </Text>
-              </View>
-            )}
           </View>
           <Text style={styles.headerSub}>
             {lastSyncDisplay} · Next 14 days
           </Text>
         </View>
 
-        <Pressable
-          style={[styles.refreshBtn, syncing && styles.refreshBtnDisabled]}
-          onPress={() => void refreshSchedule()}
-          disabled={syncing}
-          accessibilityLabel="Refresh schedule"
-        >
-          {syncing ? (
-            <ActivityIndicator size="small" color={COLORS.accent} />
-          ) : (
-            <Ionicons name="refresh" size={20} color={COLORS.textPrimary} />
-          )}
-        </Pressable>
+        {hasFiltersConfigured && (
+          <Pressable
+            style={[styles.refreshBtn, syncing && styles.refreshBtnDisabled]}
+            onPress={() => void handleRefresh()}
+            disabled={syncing}
+            accessibilityLabel="Refresh schedule"
+          >
+            {syncing ? (
+              <ActivityIndicator size="small" color={COLORS.accent} />
+            ) : (
+              <Ionicons name="refresh" size={20} color={COLORS.textPrimary} />
+            )}
+          </Pressable>
+        )}
       </View>
+
+      {/* Subtle cooldown feedback bar */}
+      {cooldownNotice && (
+        <View style={styles.cooldownBanner}>
+          <Ionicons
+            name="checkmark-circle-outline"
+            size={15}
+            color={COLORS.liveGreen}
+          />
+          <Text style={styles.cooldownText}>{cooldownNotice}</Text>
+        </View>
+      )}
 
       {/* Competition Filter Bar */}
-      <View style={styles.filterBarWrap}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterBar}
-        >
-          <Pressable
-            style={[
-              styles.filterChip,
-              selectedComp === 'ALL' && styles.filterChipActive,
-            ]}
-            onPress={() => setSelectedComp('ALL')}
+      {hasFiltersConfigured && (
+        <View style={styles.filterBarWrap}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterBar}
           >
-            <Text
+            <Pressable
               style={[
-                styles.filterChipText,
-                selectedComp === 'ALL' && styles.filterChipTextActive,
+                styles.filterChip,
+                selectedComp === 'ALL' && styles.filterChipActive,
               ]}
+              onPress={() => setSelectedComp('ALL')}
             >
-              All ({cachedSchedule.games.length})
-            </Text>
-          </Pressable>
-
-          {COMPETITION_FILTER_ORDER.map((comp) => {
-            const count = cachedSchedule.games.filter(
-              (g) => g.competition === comp
-            ).length;
-            const active = selectedComp === comp;
-            const meta = COMPETITION_META[comp];
-            return (
-              <Pressable
-                key={comp}
+              <Text
                 style={[
-                  styles.filterChip,
-                  active && {
-                    backgroundColor: meta.bg,
-                    borderColor: meta.border,
-                  },
+                  styles.filterChipText,
+                  selectedComp === 'ALL' && styles.filterChipTextActive,
                 ]}
-                onPress={() => setSelectedComp(comp)}
               >
-                <Text
+                All ({cachedSchedule.games.length})
+              </Text>
+            </Pressable>
+
+            {COMPETITION_FILTER_ORDER.map((comp) => {
+              const count = cachedSchedule.games.filter(
+                (g) => g.competition === comp
+              ).length;
+              const active = selectedComp === comp;
+              const meta = COMPETITION_META[comp];
+              return (
+                <Pressable
+                  key={comp}
                   style={[
-                    styles.filterChipText,
-                    active && { color: meta.text },
+                    styles.filterChip,
+                    active && {
+                      backgroundColor: meta.bg,
+                      borderColor: meta.border,
+                    },
                   ]}
+                  onPress={() => setSelectedComp(comp)}
                 >
-                  {meta.shortLabel}
-                  {count > 0 ? ` (${count})` : ''}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      active && { color: meta.text },
+                    ]}
+                  >
+                    {meta.shortLabel}
+                    {count > 0 ? ` (${count})` : ''}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
 
       {/* Main Feed */}
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         refreshControl={
-          <RefreshControl
-            refreshing={syncing}
-            onRefresh={() => void refreshSchedule()}
-            tintColor={COLORS.accent}
-            colors={[COLORS.accent]}
-            progressBackgroundColor={COLORS.surfaceElevated}
-          />
+          hasFiltersConfigured ? (
+            <RefreshControl
+              refreshing={syncing}
+              onRefresh={() => void handleRefresh()}
+              tintColor={COLORS.accent}
+              colors={[COLORS.accent]}
+              progressBackgroundColor={COLORS.surfaceElevated}
+            />
+          ) : undefined
         }
       >
-        {/* Demo fallback notice */}
-        {cachedSchedule.usingDemoData && (
-          <Pressable
-            style={styles.demoBanner}
-            onPress={() => router.push('/settings')}
-          >
-            <Ionicons
-              name="information-circle-outline"
-              size={18}
-              color={COLORS.warning}
-            />
-            <Text style={styles.demoBannerText}>
-              {cachedSchedule.demoReason === 'manual'
-                ? 'Demo Schedule is active for offline preview & notification testing.'
-                : 'Showing Sample Schedule (live feeds returned 0 matches). Tap to manage feeds or pull to refresh.'}
-            </Text>
-            <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
-          </Pressable>
-        )}
-
         {!hydrated ? (
           <View style={styles.loadingState}>
             <ActivityIndicator size="large" color={COLORS.accent} />
             <Text style={styles.loadingText}>Loading your cached schedule…</Text>
           </View>
-        ) : !hasFiltersConfigured && !cachedSchedule.usingDemoData ? (
+        ) : !hasFiltersConfigured ? (
           <View style={styles.emptyCard}>
-            <Ionicons name="shield-outline" size={36} color={COLORS.accent} />
+            <Ionicons name="people-outline" size={38} color={COLORS.accent} />
             <Text style={styles.emptyTitle}>Pick Your Teams</Text>
             <Text style={styles.emptyBody}>
               Select up to 6 teams across LKL, EuroLeague, EuroCup, BCL, and FIBA
-              to track their fixtures and get game-day alerts.
+              to track their games and get local game-day alerts.
             </Text>
             <Pressable
               style={styles.ctaButton}
@@ -278,11 +295,11 @@ export default function GamesScreen() {
             ) : todayGames.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Ionicons name="calendar-outline" size={34} color={COLORS.textMuted} />
-                <Text style={styles.emptyTitle}>No Fixtures Found</Text>
+                <Text style={styles.emptyTitle}>No Upcoming Games</Text>
                 <Text style={styles.emptyBody}>
                   {selectedComp !== 'ALL'
                     ? `No ${COMPETITION_META[selectedComp].shortLabel} games in the next 14 days for your selected teams.`
-                    : 'Pull down to refresh feeds, enable Demo Mode in Settings, or add a custom .ics calendar feed.'}
+                    : 'No scheduled fixtures in the next 14 days for your selected teams and competitions.'}
                 </Text>
                 {selectedComp !== 'ALL' && (
                   <Pressable
@@ -332,20 +349,6 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     letterSpacing: -0.4,
   },
-  modePill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.warningSoft,
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.4)',
-  },
-  modePillText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: COLORS.warning,
-    letterSpacing: 0.6,
-  },
   headerSub: {
     fontSize: 12,
     color: COLORS.textMuted,
@@ -363,6 +366,24 @@ const styles = StyleSheet.create({
   },
   refreshBtnDisabled: {
     opacity: 0.7,
+  },
+  cooldownBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: SPACING.lg,
+    marginBottom: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 8,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.liveGreenSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(34, 197, 94, 0.35)',
+  },
+  cooldownText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
   },
   filterBarWrap: {
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -399,24 +420,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: SPACING.lg,
     paddingBottom: 36,
-  },
-  demoBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: COLORS.warningSoft,
-    borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.35)',
-    borderRadius: RADIUS.md,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 10,
-    marginBottom: SPACING.lg,
-  },
-  demoBannerText: {
-    flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
-    color: COLORS.textPrimary,
   },
   sectionHeaderRow: {
     flexDirection: 'row',

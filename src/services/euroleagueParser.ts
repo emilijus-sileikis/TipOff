@@ -31,7 +31,6 @@ function prettifyEuropeanTeamName(rawName: string): string {
   const norm = normalizeMatchText(rawName);
   if (norm.includes('zalgiris')) return 'Žalgiris Kaunas';
   if (norm.includes('lietkabelis')) return '7bet-Lietkabelis Panevėžys';
-  if (norm.includes('wolves')) return 'Wolves Twinsbet Vilnius';
   if (norm.includes('rytas')) return 'Rytas Vilnius';
   if (norm.includes('fenerbahce')) return 'Fenerbahçe Beko';
   return rawName.trim();
