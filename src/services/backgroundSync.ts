@@ -1,3 +1,4 @@
+import { isRunningInExpoGo } from 'expo';
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
@@ -46,6 +47,9 @@ export async function registerDailyBackgroundSync(): Promise<{
   if (Platform.OS === 'web') {
     return { registered: false, label: 'Mobile only (Android WorkManager)' };
   }
+  if (isRunningInExpoGo()) {
+    return { registered: false, label: 'Active in standalone APK build' };
+  }
 
   try {
     const status = await BackgroundTask.getStatusAsync();
@@ -72,6 +76,7 @@ export async function registerDailyBackgroundSync(): Promise<{
 
 export async function getBackgroundSyncStatusLabel(): Promise<string> {
   if (Platform.OS === 'web') return 'Mobile only';
+  if (isRunningInExpoGo()) return 'Active in standalone APK build';
   try {
     const status = await BackgroundTask.getStatusAsync();
     if (status === BackgroundTask.BackgroundTaskStatus.Restricted) {

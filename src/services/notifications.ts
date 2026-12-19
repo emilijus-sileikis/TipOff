@@ -1,3 +1,4 @@
+import { isRunningInExpoGo } from 'expo';
 import {
   AndroidImportance,
   cancelAllScheduledNotificationsAsync,
@@ -34,27 +35,30 @@ export function configureNotificationHandler(): void {
 }
 
 export async function setupAndroidNotificationChannels(): Promise<void> {
-  if (Platform.OS !== 'android') return;
+  if (Platform.OS !== 'android' || isRunningInExpoGo()) return;
 
-  await setNotificationChannelAsync(CHANNEL_GAME_DAY, {
-    name: 'Game-Day Morning Alerts',
-    description: 'Morning schedule summary on days when your followed teams play.',
-    importance: AndroidImportance.HIGH,
-    vibrationPattern: [0, 250, 150, 250],
-    lightColor: '#F97316',
-    sound: 'default',
-    enableVibrate: true,
-  });
+  try {
+    // Omit `sound` so Android uses the system default notification sound with valid AudioAttributes
+    await setNotificationChannelAsync(CHANNEL_GAME_DAY, {
+      name: 'Game-Day Morning Alerts',
+      description: 'Morning schedule summary on days when your followed teams play.',
+      importance: AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 150, 250],
+      lightColor: '#F97316',
+      enableVibrate: true,
+    });
 
-  await setNotificationChannelAsync(CHANNEL_PRE_GAME, {
-    name: 'Pre-Game Tip-Off Reminders',
-    description: 'Alerts sent 60 minutes before tip-off.',
-    importance: AndroidImportance.MAX,
-    vibrationPattern: [0, 300, 150, 300],
-    lightColor: '#F97316',
-    sound: 'default',
-    enableVibrate: true,
-  });
+    await setNotificationChannelAsync(CHANNEL_PRE_GAME, {
+      name: 'Pre-Game Tip-Off Reminders',
+      description: 'Alerts sent 60 minutes before tip-off.',
+      importance: AndroidImportance.MAX,
+      vibrationPattern: [0, 300, 150, 300],
+      lightColor: '#F97316',
+      enableVibrate: true,
+    });
+  } catch {
+    // Non-fatal fallback if channel creation is unavailable in current runtime
+  }
 }
 
 export async function getNotificationPermissionStatus(): Promise<{
@@ -199,7 +203,7 @@ export async function rescheduleGameNotifications(
         trigger: {
           type: SchedulableTriggerInputTypes.DATE,
           date: triggerDate,
-          channelId: CHANNEL_GAME_DAY,
+          ...(isRunningInExpoGo() ? {} : { channelId: CHANNEL_GAME_DAY }),
         },
       });
       morningCount += 1;
@@ -235,7 +239,7 @@ export async function rescheduleGameNotifications(
         trigger: {
           type: SchedulableTriggerInputTypes.DATE,
           date: reminderDate,
-          channelId: CHANNEL_PRE_GAME,
+          ...(isRunningInExpoGo() ? {} : { channelId: CHANNEL_PRE_GAME }),
         },
       });
       preGameCount += 1;
@@ -285,7 +289,7 @@ export async function scheduleTestNotification5s(): Promise<{
       type: SchedulableTriggerInputTypes.TIME_INTERVAL,
       seconds: 5,
       repeats: false,
-      channelId: CHANNEL_GAME_DAY,
+      ...(isRunningInExpoGo() ? {} : { channelId: CHANNEL_GAME_DAY }),
     },
   });
 

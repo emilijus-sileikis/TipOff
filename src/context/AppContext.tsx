@@ -179,8 +179,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let mounted = true;
 
     async function bootstrap() {
-      configureNotificationHandler();
-      await setupAndroidNotificationChannels();
+      try {
+        configureNotificationHandler();
+        await setupAndroidNotificationChannels();
+      } catch {
+        // Non-fatal in Expo Go or restricted environments
+      }
 
       const persisted = await loadAllPersistedState();
       if (!mounted) return;
@@ -193,15 +197,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setCachedSchedule(persisted.cachedSchedule);
       setHydrated(true);
 
-      const perm = await getNotificationPermissionStatus();
-      if (mounted) setNotificationPermissionGranted(perm.granted);
+      try {
+        const perm = await getNotificationPermissionStatus();
+        if (mounted) setNotificationPermissionGranted(perm.granted);
+      } catch {
+        // Ignore if unavailable
+      }
 
-      const bgRes = await registerDailyBackgroundSync();
-      if (mounted) {
-        const label = bgRes.registered
-          ? bgRes.label
-          : await getBackgroundSyncStatusLabel();
-        setBackgroundSyncLabel(label);
+      try {
+        const bgRes = await registerDailyBackgroundSync();
+        if (mounted) {
+          const label = bgRes.registered
+            ? bgRes.label
+            : await getBackgroundSyncStatusLabel();
+          setBackgroundSyncLabel(label);
+        }
+      } catch {
+        if (mounted) setBackgroundSyncLabel('Requires standalone Android build');
       }
 
       // If no cached games yet or cache is older than 6 hours, sync immediately
